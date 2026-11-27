@@ -122,9 +122,25 @@ def gh(*a, check=True):
     return subprocess.run(['gh', *a], check=check, capture_output=True, text=True)
 
 
+_last = [0.0]
+
+
+def pace():
+    # GitHub allows about 500 new items an hour: keep under it
+    w = 8.5 - (time.time() - _last[0])
+    if w > 0:
+        time.sleep(w)
+    _last[0] = time.time()
+
+
 def release(tag, title):
     if gh('release', 'view', tag, check=False).returncode != 0:
-        gh('release', 'create', tag, '--title', title, '--notes', title)
+        for i in range(8):
+            pace()
+            if gh('release', 'create', tag, '--title', title, '--notes', title, check=False).returncode == 0:
+                break
+            print('waiting to create', tag, flush=True)
+            time.sleep(300)
     r = gh('release', 'view', tag, '--json', 'assets', check=False)
     try:
         return {a['name'] for a in json.loads(r.stdout)['assets']}
@@ -135,11 +151,13 @@ def release(tag, title):
 def upload(tag, name, data):
     p = '/tmp/' + name
     open(p, 'wb').write(data)
-    for i in range(4):
+    for i in range(8):
+        pace()
         if gh('release', 'upload', tag, p, '--clobber', check=False).returncode == 0:
             os.remove(p)
             return True
-        time.sleep(5 + 10 * i)
+        print('waiting to upload', name, flush=True)
+        time.sleep(300)
     os.remove(p)
     return False
 
