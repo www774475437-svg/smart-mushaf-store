@@ -1,0 +1,65 @@
+name: export
+
+# Makes the small, fast speech model for reciting with no internet:
+# Whisper tiny trained on Quran recitation by Tarteel (tarteel-ai/whisper-tiny-ar-quran, Apache-2.0),
+# exported for sherpa-onnx, and keeps it in release asr-quran-tiny.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/export.yml
+      - tool/hf2openai.py
+
+permissions:
+  contents: write
+
+jobs:
+  tiny:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Tools
+        run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q openai-whisper transformers onnx onnxruntime onnxscript soundfile librosa kaldi-native-fbank sherpa-onnx
+          git clone -q --depth 1 https://github.com/k2-fsa/sherpa-onnx so
+      - name: Convert
+        run: |
+          python tool/hf2openai.py tarteel-ai/whisper-tiny-ar-quran tiny.pt
+          cd so/scripts/whisper
+          # let the exporter read our file under the name "tiny"
+          python - <<'PY'
+          import re
+          s = open('export-onnx.py').read()
+          s = s.replace('model = whisper.load_model(name)', 'model = whisper.load_model("../../../tiny.pt" if name == "tiny" else name)')
+          open('export-onnx.py', 'w').write(s)
+          print(s.count('tiny.pt'))
+          PY
+          python export-onnx.py --model tiny
+          ls -la
+      - name: Test and publish
+        run: |
+          cd so/scripts/whisper
+          mkdir out
+          cp tiny-encoder.int8.onnx out/encoder.int8.onnx
+          cp tiny-decoder.int8.onnx out/decoder.int8.onnx
+          cp tiny-tokens.txt out/tokens.txt
+          curl -sL -o t.mp3 https://everyayah.com/data/Husary_64kbps/001002.mp3
+          ffmpeg -loglevel error -i t.mp3 -ar 16000 -ac 1 t.wav
+          python - <<'PY'
+          import sherpa_onnx, soundfile as sf
+          r = sherpa_onnx.OfflineRecognizer.from_whisper(encoder='out/encoder.int8.onnx', decoder='out/decoder.int8.onnx', tokens='out/tokens.txt', language='ar', task='transcribe')
+          a, sr = sf.read('t.wav', dtype='float32')
+          s = r.create_stream(); s.accept_waveform(sr, a); r.decode_stream(s)
+          print('HEARD:', s.result.text)
+          assert 'العالمين' in s.result.text.replace('ٱ','ا') or 'الحمد' in s.result.text, 'model does not hear the Quran'
+          PY
+          ls -la out
+          gh release view asr-quran-tiny -R ${{ github.repository }} >/dev/null 2>&1 || gh release create asr-quran-tiny -R ${{ github.repository }} --title "نموذج التسميع السريع بلا إنترنت" --notes "Whisper tiny fine-tuned on Quran recitation by Tarteel (tarteel-ai/whisper-tiny-ar-quran, Apache-2.0), exported for sherpa-onnx."
+          gh release upload asr-quran-tiny -R ${{ github.repository }} out/* --clobber
