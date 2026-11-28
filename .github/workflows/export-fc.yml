@@ -1,0 +1,53 @@
+name: export-fc
+
+# The strong Quran recitation model: NVIDIA FastConformer (Arabic, with tashkeel) taught the
+# Quran by mohammed/fastconformer-quran-ar (CC-BY-4.0), turned into ONNX for sherpa-onnx.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/export-fc.yml
+      - tool/nemo2onnx.py
+
+permissions:
+  contents: write
+
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: mohammed/fastconformer-quran-ar
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          sudo apt-get install -y -q libsndfile1 ffmpeg >/dev/null
+          pip install -q torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "nemo_toolkit[asr]" onnx onnxruntime sherpa-onnx librosa huggingface_hub
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download, list_repo_files
+          print(list_repo_files(os.environ['REPO']))
+          snapshot_download(os.environ['REPO'], local_dir='m')
+          PY
+          ls -la m; cat m/README.md | head -80
+          python tool/nemo2onnx.py m $REPO
+          ls -la *.onnx tokens.txt
+          curl -sL -o t.mp3 https://everyayah.com/data/Husary_64kbps/002255.mp3
+          curl -sL -o u.mp3 https://everyayah.com/data/Abdurrahmaan_As-Sudais_192kbps/002002.mp3
+          python - <<'PY'
+          import sherpa_onnx, librosa, time
+          for model in ('model.onnx', 'model.int8.onnx'):
+              r = sherpa_onnx.OfflineRecognizer.from_nemo_ctc(model=model, tokens='tokens.txt', num_threads=2)
+              for f in ('t.mp3', 'u.mp3'):
+                  a, sr = librosa.load(f, sr=16000)
+                  for n in (len(a), 8 * 16000):
+                      s = r.create_stream(); s.accept_waveform(sr, a[:n]); t0 = time.time(); r.decode_stream(s)
+                      print(model, f, 'HEARD', round(n / 16000, 1), 's in', round(time.time() - t0, 2), ':', s.result.text)
+          PY
+          gh release view asr-quran-fc -R ${{ github.repository }} >/dev/null 2>&1 || gh release create asr-quran-fc -R ${{ github.repository }} --title "نموذج التسميع القوي" --notes "mohammed/fastconformer-quran-ar (CC-BY-4.0), from nvidia/stt_ar_fastconformer_hybrid_large_pcd_v1.0 (CC-BY-4.0): CTC branch as int8 ONNX for sherpa-onnx."
+          gh release upload asr-quran-fc -R ${{ github.repository }} model.int8.onnx tokens.txt --clobber
