@@ -51,16 +51,19 @@ jobs:
           cp tiny-decoder.int8.onnx out/decoder.int8.onnx
           cp tiny-tokens.txt out/tokens.txt
           curl -sL -o t.mp3 https://everyayah.com/data/Husary_64kbps/001002.mp3
+          gh release download asr-quran-base -R ${{ github.repository }} -D base -p '*.onnx' -p tokens.txt
+          curl -sL -o u.mp3 https://everyayah.com/data/Husary_64kbps/002255.mp3
           python - <<'PY'
-          import sherpa_onnx, librosa, whisper
-          a, sr = librosa.load('t.mp3', sr=16000)
-          print('AUDIO', len(a), sr)
-          print('HEARD torch:', whisper.load_model('../../../tiny.pt', device='cpu').transcribe(a, language='ar')['text'])
-          for e in ('tiny-encoder.onnx', 'tiny-encoder.int8.onnx'):
-              for d in ('tiny-decoder.onnx', 'tiny-decoder.int8.onnx'):
-                  r = sherpa_onnx.OfflineRecognizer.from_whisper(encoder=e, decoder=d, tokens='out/tokens.txt', language='ar', task='transcribe')
-                  s = r.create_stream(); s.accept_waveform(sr, a); r.decode_stream(s)
-                  print('HEARD', e, d, ':', s.result.text)
+          import sherpa_onnx, librosa, time, numpy as np
+          for f in ('t.mp3', 'u.mp3'):
+              a, sr = librosa.load(f, sr=16000)
+              a = a[:16000 * 12]
+              print('AUDIO', f, len(a) / 16000)
+              for name, e, d, t in (('tiny8', 'tiny-encoder.int8.onnx', 'tiny-decoder.int8.onnx', 'out/tokens.txt'), ('tinyF', 'tiny-encoder.onnx', 'tiny-decoder.onnx', 'out/tokens.txt'), ('base8', 'base/encoder.int8.onnx', 'base/decoder.int8.onnx', 'base/tokens.txt')):
+                  for tp in (-1, 500, 1500, 3000):
+                      r = sherpa_onnx.OfflineRecognizer.from_whisper(encoder=e, decoder=d, tokens=t, language='ar', task='transcribe', tail_paddings=tp, num_threads=2)
+                      s = r.create_stream(); s.accept_waveform(sr, a); t0 = time.time(); r.decode_stream(s)
+                      print('HEARD', name, tp, round(time.time() - t0, 2), ':', s.result.text)
           raise SystemExit(1)
           PY
           ls -la out
