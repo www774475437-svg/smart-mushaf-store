@@ -25,13 +25,12 @@ jobs:
         with:
           python-version: '3.11'
       - run: |
-          pip install -q torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu
-          pip install -q "nemo_toolkit[asr]" onnx onnxruntime sherpa-onnx librosa huggingface_hub
+          pip install -q "nemo_toolkit[asr]" torchaudio onnx onnxruntime sherpa-onnx librosa huggingface_hub
           python - <<'PY'
           import os
           from huggingface_hub import snapshot_download, list_repo_files
           print(list_repo_files(os.environ['REPO']))
-          snapshot_download(os.environ['REPO'], local_dir='m')
+          snapshot_download(os.environ['REPO'], local_dir='m', allow_patterns=['README.md', 'phase3_full/*'])
           PY
           ls -la m; cat m/README.md | head -80
           python tool/nemo2onnx.py m $REPO
