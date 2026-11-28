@@ -37,9 +37,9 @@ jobs:
           python - <<'PY'
           import re
           s = open('export-onnx.py').read()
-          s = s.replace('model = whisper.load_model(name)', 'model = whisper.load_model("../../../tiny.pt" if name == "tiny" else name)')
+          s = s.replace('        return whisper.load_model(name)', '        return whisper.load_model("../../../tiny.pt" if name == "tiny" else name)')
           open('export-onnx.py', 'w').write(s)
-          print(s.count('tiny.pt'))
+          assert s.count('tiny.pt') == 1
           PY
           python export-onnx.py --model tiny
           ls -la
@@ -59,12 +59,13 @@ jobs:
               a, sr = librosa.load(f, sr=16000)
               a = a[:16000 * 12]
               print('AUDIO', f, len(a) / 16000)
-              for name, e, d, t in (('tiny8', 'tiny-encoder.int8.onnx', 'tiny-decoder.int8.onnx', 'out/tokens.txt'), ('tinyF', 'tiny-encoder.onnx', 'tiny-decoder.onnx', 'out/tokens.txt'), ('base8', 'base/encoder.int8.onnx', 'base/decoder.int8.onnx', 'base/tokens.txt')):
-                  for tp in (-1, 500, 1500, 3000):
+              for name, e, d, t in (('tiny8', 'tiny-encoder.int8.onnx', 'tiny-decoder.int8.onnx', 'out/tokens.txt'), ('base8', 'base/encoder.int8.onnx', 'base/decoder.int8.onnx', 'base/tokens.txt')):
+                  for tp in (-1, 1500):
                       r = sherpa_onnx.OfflineRecognizer.from_whisper(encoder=e, decoder=d, tokens=t, language='ar', task='transcribe', tail_paddings=tp, num_threads=2)
                       s = r.create_stream(); s.accept_waveform(sr, a); t0 = time.time(); r.decode_stream(s)
                       print('HEARD', name, tp, round(time.time() - t0, 2), ':', s.result.text)
-          raise SystemExit(1)
+                      if name == 'tiny8' and tp == -1 and f == 't.mp3':
+                          assert 'الْعَالَمِينَ' in s.result.text, 'the small model does not hear the Quran'
           PY
           ls -la out
           gh release view asr-quran-tiny -R ${{ github.repository }} >/dev/null 2>&1 || gh release create asr-quran-tiny -R ${{ github.repository }} --title "نموذج التسميع السريع بلا إنترنت" --notes "Whisper tiny fine-tuned on Quran recitation by Tarteel (tarteel-ai/whisper-tiny-ar-quran, Apache-2.0), exported for sherpa-onnx."
