@@ -164,7 +164,7 @@ m = base
 for mod in m.modules():
     if isinstance(mod, model_mod.MaskedBatchNorm):
         mod.requires_grad_(False)
-LR = float(os.environ.get('LR', '5e-5'))
+LR = float(os.environ.get('LR', '2e-5'))
 opt = torch.optim.AdamW([p for p in m.parameters() if p.requires_grad], lr=LR, weight_decay=1e-3)
 
 
@@ -190,7 +190,7 @@ def step():
     for mod in m.modules():
         if isinstance(mod, model_mod.MaskedBatchNorm):
             mod.eval()  # the running statistics stay those of the long training
-    items = batch(train_people, False, 30) + batch(train_rec, True, 30)
+    items = batch(train_people, False, 20) + batch(train_rec, True, 40)  # two thirds reciters: it must not forget them
     feats = [features.fbank(torch.from_numpy(w)) for w, _ in items]
     lens = torch.tensor([f.shape[0] for f in feats])
     x = torch.zeros(len(feats), int(lens.max()), features.NUM_BINS)
@@ -220,7 +220,7 @@ while n < MAX and time.time() - T0 < BUDGET:
         a, b = dev_score(m)
         mark = ''
         # better on people, and not worse on reciters by more than a hair
-        if a + b < best and b <= d0[1] + 0.3:
+        if a + b < best and b <= d0[1] + 0.05:
             best, best_state, mark = a + b, {k: v.clone() for k, v in m.state_dict().items()}, '  <- kept'
             torch.save({'model': best_state, 'model_config': model_config, 'vocab': text.VOCAB, 'step': n}, 'tuned.pt')
         print(f'dev at step {n}: people {a:.2f}% reciters {b:.2f}%{mark}', flush=True)

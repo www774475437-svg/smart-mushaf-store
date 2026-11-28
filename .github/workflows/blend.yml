@@ -1,0 +1,36 @@
+name: blend
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  blend:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        a: ['25', '50', '75']
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q huggingface_hub soundfile librosa soxr scipy pyyaml onnx onnxruntime sherpa-onnx numpy
+          python - <<'PY'
+          from huggingface_hub import snapshot_download
+          snapshot_download('Abdou/quran-asr-tiny', local_dir='m', allow_patterns=['code/*', 'code/**', 'model.pt', 'LICENSE'])
+          PY
+          gh release download asr-quran-ctc2 -R ${{ github.repository }} -p tuned.pt && mv tuned.pt tuned0.pt
+          python tool/blend.py 0.${{ matrix.a }}
+          curl -sL -o t.mp3 https://everyayah.com/data/Husary_64kbps/002255.mp3
+          PYTHONPATH=m/code python tool/export_tuned.py
+          T=asr-quran-ctc2-a${{ matrix.a }}
+          gh release view $T -R ${{ github.repository }} >/dev/null 2>&1 || gh release create $T -R ${{ github.repository }} --title "تجربة: مزج النموذج الفوري بالمدرَّب (${{ matrix.a }}٪)" --notes "Weights between Abdou/quran-asr-tiny (MIT) and the tuned model. An experiment."
+          gh release upload $T -R ${{ github.repository }} model.int8.onnx tokens.txt --clobber

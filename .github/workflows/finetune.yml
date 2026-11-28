@@ -38,5 +38,5 @@ jobs:
           test -f tuned.pt || exit 0
           curl -sL -o t.mp3 https://everyayah.com/data/Husary_64kbps/002255.mp3
           PYTHONPATH=m/code python tool/export_tuned.py
-          gh release view asr-quran-ctc2 -R ${{ github.repository }} >/dev/null 2>&1 || gh release create asr-quran-ctc2 -R ${{ github.repository }} --title "النموذج الفوري بعد درس على أصوات الناس (تجربة)" --notes "Abdou/quran-asr-tiny (MIT) trained a little further on RetaSy/quranic_audio_dataset and everyayah.com reciters. An experiment: not in the app unless it measures better."
-          gh release upload asr-quran-ctc2 -R ${{ github.repository }} model.int8.onnx tokens.txt tuned.pt --clobber
+          gh release view asr-quran-ctc3 -R ${{ github.repository }} >/dev/null 2>&1 || gh release create asr-quran-ctc3 -R ${{ github.repository }} --title "النموذج الفوري بعد درس أخف وقراء أكثر (تجربة)" --notes "Abdou/quran-asr-tiny (MIT) trained a little further on RetaSy/quranic_audio_dataset and everyayah.com reciters. An experiment: not in the app unless it measures better."
+          gh release upload asr-quran-ctc3 -R ${{ github.repository }} model.int8.onnx tokens.txt tuned.pt --clobber
