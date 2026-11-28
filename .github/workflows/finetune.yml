@@ -1,0 +1,41 @@
+name: finetune
+
+# A first small lesson for the fast model on ordinary people's phone recordings (see tool/finetune.py).
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/finetune.yml
+      - tool/finetune.py
+
+permissions:
+  contents: write
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      HOURS: '3.6'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q huggingface_hub pyarrow soundfile librosa soxr scipy pyyaml onnx onnxruntime sherpa-onnx numpy
+          python - <<'PY'
+          from huggingface_hub import snapshot_download
+          snapshot_download('Abdou/quran-asr-tiny', local_dir='m', allow_patterns=['code/*', 'code/**', 'model.pt', 'LICENSE'])
+          snapshot_download('RetaSy/quranic_audio_dataset', repo_type='dataset', local_dir='real', allow_patterns=['*.parquet'])
+          PY
+      - run: python tool/finetune.py
+      - run: |
+          test -f tuned.pt || exit 0
+          curl -sL -o t.mp3 https://everyayah.com/data/Husary_64kbps/002255.mp3
+          PYTHONPATH=m/code python tool/export_tuned.py
+          gh release view asr-quran-ctc2 -R ${{ github.repository }} >/dev/null 2>&1 || gh release create asr-quran-ctc2 -R ${{ github.repository }} --title "النموذج الفوري بعد درس على أصوات الناس (تجربة)" --notes "Abdou/quran-asr-tiny (MIT) trained a little further on RetaSy/quranic_audio_dataset and everyayah.com reciters. An experiment: not in the app unless it measures better."
+          gh release upload asr-quran-ctc2 -R ${{ github.repository }} model.int8.onnx tokens.txt tuned.pt --clobber
