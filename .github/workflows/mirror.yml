@@ -1,0 +1,23 @@
+name: mirror
+
+# Keeps in this store a copy of the open speech model the app uses to recite with no internet:
+# Whisper base trained on Quran recitation by Tarteel (Apache-2.0), exported for sherpa-onnx.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - run: |
+          mkdir m && cd m
+          gh release download whisper-base-ar-quran-v1 -R abbasalkady1-lab/muslim-nova-models
+          ls -la
+          gh release view asr-quran-base -R ${{ github.repository }} >/dev/null 2>&1 || gh release create asr-quran-base -R ${{ github.repository }} --title "نموذج التسميع بلا إنترنت" --notes "Whisper base fine-tuned on Quran recitation by Tarteel (tarteel-ai/whisper-base-ar-quran, Apache-2.0), exported for sherpa-onnx. Silero VAD (MIT). Copied from abbasalkady1-lab/muslim-nova-models."
+          gh release upload asr-quran-base -R ${{ github.repository }} * --clobber
