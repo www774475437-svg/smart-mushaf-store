@@ -52,13 +52,16 @@ jobs:
           cp tiny-tokens.txt out/tokens.txt
           curl -sL -o t.mp3 https://everyayah.com/data/Husary_64kbps/001002.mp3
           python - <<'PY'
-          import sherpa_onnx, librosa
-          r = sherpa_onnx.OfflineRecognizer.from_whisper(encoder='out/encoder.int8.onnx', decoder='out/decoder.int8.onnx', tokens='out/tokens.txt', language='ar', task='transcribe')
+          import sherpa_onnx, librosa, whisper
           a, sr = librosa.load('t.mp3', sr=16000)
-          s = r.create_stream(); s.accept_waveform(sr, a); r.decode_stream(s)
           print('AUDIO', len(a), sr)
-          print('HEARD:', s.result.text)
-          assert 'العالمين' in s.result.text.replace('ٱ','ا') or 'الحمد' in s.result.text, 'model does not hear the Quran'
+          print('HEARD torch:', whisper.load_model('../../../tiny.pt', device='cpu').transcribe('t.mp3', language='ar')['text'])
+          for e in ('tiny-encoder.onnx', 'tiny-encoder.int8.onnx'):
+              for d in ('tiny-decoder.onnx', 'tiny-decoder.int8.onnx'):
+                  r = sherpa_onnx.OfflineRecognizer.from_whisper(encoder=e, decoder=d, tokens='out/tokens.txt', language='ar', task='transcribe')
+                  s = r.create_stream(); s.accept_waveform(sr, a); r.decode_stream(s)
+                  print('HEARD', e, d, ':', s.result.text)
+          raise SystemExit(1)
           PY
           ls -la out
           gh release view asr-quran-tiny -R ${{ github.repository }} >/dev/null 2>&1 || gh release create asr-quran-tiny -R ${{ github.repository }} --title "نموذج التسميع السريع بلا إنترنت" --notes "Whisper tiny fine-tuned on Quran recitation by Tarteel (tarteel-ai/whisper-tiny-ar-quran, Apache-2.0), exported for sherpa-onnx."
