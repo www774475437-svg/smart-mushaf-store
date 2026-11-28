@@ -27,7 +27,7 @@ jobs:
       - name: Tools
         run: |
           pip install -q torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
-          pip install -q openai-whisper transformers onnx onnxruntime onnxscript soundfile librosa kaldi-native-fbank sherpa-onnx
+          pip install -q openai-whisper transformers==4.46.3 onnx onnxruntime onnxscript soundfile librosa kaldi-native-fbank sherpa-onnx
           git clone -q --depth 1 https://github.com/k2-fsa/sherpa-onnx so
       - name: Convert
         run: |
