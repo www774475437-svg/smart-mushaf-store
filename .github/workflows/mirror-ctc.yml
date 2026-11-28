@@ -1,0 +1,39 @@
+name: mirror-ctc
+
+# Keeps in this store a copy of the small, very fast Quran recitation model
+# Abdou/quran-asr-tiny (MIT): a Conformer-CTC that writes the letters of the mushaf.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/mirror-ctc.yml
+
+permissions:
+  contents: write
+
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - run: |
+          pip install -q huggingface_hub sherpa-onnx librosa
+          python - <<'PY'
+          from huggingface_hub import snapshot_download
+          snapshot_download('Abdou/quran-asr-tiny', local_dir='m', allow_patterns=['*.onnx', '*.txt', '*.json', '*.md', 'LICENSE*', '*.py'])
+          PY
+          ls -la m
+          curl -sL -o t.mp3 https://everyayah.com/data/Husary_64kbps/002255.mp3
+          python - <<'PY'
+          import sherpa_onnx, librosa, time
+          a, sr = librosa.load('t.mp3', sr=16000)
+          r = sherpa_onnx.OfflineRecognizer.from_zipformer_ctc(model='m/model.int8.onnx', tokens='m/tokens.txt', num_threads=2)
+          s = r.create_stream(); s.accept_waveform(sr, a); t0 = time.time(); r.decode_stream(s)
+          print('HEARD', round(len(a) / 16000, 1), 's in', round(time.time() - t0, 2), ':', s.result.text)
+          assert 'القيوم' in s.result.text
+          PY
+          cd m
+          gh release view asr-quran-ctc -R ${{ github.repository }} >/dev/null 2>&1 || gh release create asr-quran-ctc -R ${{ github.repository }} --title "نموذج التسميع الفوري" --notes "Abdou/quran-asr-tiny (MIT): Conformer-CTC trained on Quran recitation, int8 ONNX for sherpa-onnx. Copied from Hugging Face."
+          gh release upload asr-quran-ctc -R ${{ github.repository }} model.int8.onnx tokens.txt spelling.json README.md --clobber
