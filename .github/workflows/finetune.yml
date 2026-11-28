@@ -33,7 +33,8 @@ jobs:
           snapshot_download('RetaSy/quranic_audio_dataset', repo_type='dataset', local_dir='real', allow_patterns=['*.parquet'])
           PY
       - run: python tool/finetune.py
-      - run: |
+      - if: always()
+        run: |
           test -f tuned.pt || exit 0
           curl -sL -o t.mp3 https://everyayah.com/data/Husary_64kbps/002255.mp3
           PYTHONPATH=m/code python tool/export_tuned.py

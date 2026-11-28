@@ -8,7 +8,7 @@ goes on training it, gently, on two things mixed half and half:
 Runs on a free build machine without a graphics card, so it is short on purpose: the point is to
 learn whether this road helps before any money is spent.
 """
-import glob, io, json, math, os, random, sys, time, urllib.request
+import gc, glob, io, json, math, os, random, resource, sys, time, urllib.request
 
 import numpy as np
 import soundfile as sf
@@ -76,7 +76,7 @@ for f in sorted(glob.glob('real/**/*.parquet', recursive=True)):
                 w = librosa.resample(w, orig_sr=sr, target_sr=16000)
         except Exception:
             continue
-        if not 8000 <= len(w) <= 30 * 16000:
+        if not 8000 <= len(w) <= 20 * 16000:
             continue
         people.append({'w': w.astype(np.float32), 'ref': ref, 'label': r['final_label'], 'who': r['reciter_id']})
 judged = [p for p in people if p['label'] in ('correct', 'in_correct')]
@@ -99,7 +99,10 @@ for p, h in zip(rest, heard):
         keep.append(p)
 train_people = [p for p in keep if p['who'] not in dev_who]
 dev_people = [p for p in keep if p['who'] in dev_who]
-print(f'usable {len(keep)} of {len(rest)} (the rest sound like something else); train {len(train_people)} '
+n_rest = len(rest)
+del rest, people, heard
+gc.collect()
+print(f'usable {len(keep)} of {n_rest} (the rest sound like something else); train {len(train_people)} '
       f'({sum(len(p["w"]) for p in train_people) / 16000 / 3600:.2f} h), dev {len(dev_people)}', flush=True)
 
 # ---------------------------------------------------------------- the reciters
@@ -114,7 +117,7 @@ def fetch(folder, s, a):
     req = urllib.request.Request(f'https://everyayah.com/data/{folder}/{s:03d}{a:03d}.mp3', headers={'User-Agent': 'Mozilla/5.0'})
     raw = urllib.request.urlopen(req, timeout=60).read()
     w = librosa.load(io.BytesIO(raw), sr=16000)[0].astype(np.float32)
-    return w if 8000 <= len(w) <= 30 * 16000 else None
+    return w if 8000 <= len(w) <= 20 * 16000 else None
 
 
 def reciters(pairs, n):
@@ -132,7 +135,7 @@ def reciters(pairs, n):
 
 
 train_rec = reciters(ayahs, int(os.environ.get('RECITER_CLIPS', '1400')))
-dev_rec = reciters(ayahs[5000:], 80)
+dev_rec = reciters(ayahs[::-1], 80)  # from the other end of the shuffled list: none of the training ayahs
 test_rec = reciters(aside, 150)
 print(f'reciters: train {len(train_rec)} ({sum(len(p["w"]) for p in train_rec) / 16000 / 3600:.2f} h), dev {len(dev_rec)}, kept aside {len(test_rec)}; '
       f'prepared in {(time.time() - T0) / 60:.0f} min', flush=True)
@@ -161,7 +164,7 @@ m = base
 for mod in m.modules():
     if isinstance(mod, model_mod.MaskedBatchNorm):
         mod.requires_grad_(False)
-LR = float(os.environ.get('LR', '3e-5'))
+LR = float(os.environ.get('LR', '5e-5'))
 opt = torch.optim.AdamW([p for p in m.parameters() if p.requires_grad], lr=LR, weight_decay=1e-3)
 
 
@@ -187,7 +190,7 @@ def step():
     for mod in m.modules():
         if isinstance(mod, model_mod.MaskedBatchNorm):
             mod.eval()  # the running statistics stay those of the long training
-    items = batch(train_people, False, 45) + batch(train_rec, True, 45)
+    items = batch(train_people, False, 30) + batch(train_rec, True, 30)
     feats = [features.fbank(torch.from_numpy(w)) for w, _ in items]
     lens = torch.tensor([f.shape[0] for f in feats])
     x = torch.zeros(len(feats), int(lens.max()), features.NUM_BINS)
@@ -200,25 +203,26 @@ def step():
     loss.backward()
     torch.nn.utils.clip_grad_norm_(m.parameters(), 5.0)
     opt.step()
-    return float(loss)
+    return float(loss.detach())
 
 
 best, best_state, n, losses = d0[0] + d0[1], None, 0, []
 MAX = int(os.environ.get('STEPS', '3000'))
-EVERY = int(os.environ.get('EVERY', '250'))
+EVERY = int(os.environ.get('EVERY', '150'))
 while n < MAX and time.time() - T0 < BUDGET:
     for g in opt.param_groups:
         g['lr'] = LR * min(1.0, (n + 1) / 50)
     losses.append(step())
     n += 1
     if n % 25 == 0:
-        print(f'step {n} loss {sum(losses[-25:]) / 25:.3f} | {(time.time() - T0) / 60:.0f} min', flush=True)
+        print(f'step {n} loss {sum(losses[-25:]) / 25:.3f} | {(time.time() - T0) / 60:.0f} min | memory {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6:.1f} GB', flush=True)
     if n % EVERY == 0:
         a, b = dev_score(m)
         mark = ''
         # better on people, and not worse on reciters by more than a hair
         if a + b < best and b <= d0[1] + 0.3:
             best, best_state, mark = a + b, {k: v.clone() for k, v in m.state_dict().items()}, '  <- kept'
+            torch.save({'model': best_state, 'model_config': model_config, 'vocab': text.VOCAB, 'step': n}, 'tuned.pt')
         print(f'dev at step {n}: people {a:.2f}% reciters {b:.2f}%{mark}', flush=True)
 
 if best_state is None:
