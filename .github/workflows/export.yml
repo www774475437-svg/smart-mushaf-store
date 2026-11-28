@@ -26,7 +26,7 @@ jobs:
           python-version: '3.11'
       - name: Tools
         run: |
-          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
           pip install -q openai-whisper transformers onnx onnxruntime onnxscript soundfile librosa kaldi-native-fbank sherpa-onnx
           git clone -q --depth 1 https://github.com/k2-fsa/sherpa-onnx so
       - name: Convert
@@ -56,6 +56,7 @@ jobs:
           r = sherpa_onnx.OfflineRecognizer.from_whisper(encoder='out/encoder.int8.onnx', decoder='out/decoder.int8.onnx', tokens='out/tokens.txt', language='ar', task='transcribe')
           a, sr = librosa.load('t.mp3', sr=16000)
           s = r.create_stream(); s.accept_waveform(sr, a); r.decode_stream(s)
+          print('AUDIO', len(a), sr)
           print('HEARD:', s.result.text)
           assert 'العالمين' in s.result.text.replace('ٱ','ا') or 'الحمد' in s.result.text, 'model does not hear the Quran'
           PY
