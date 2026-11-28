@@ -50,13 +50,11 @@ jobs:
           cp tiny-encoder.int8.onnx out/encoder.int8.onnx
           cp tiny-decoder.int8.onnx out/decoder.int8.onnx
           cp tiny-tokens.txt out/tokens.txt
-          sudo apt-get install -y -qq ffmpeg >/dev/null
           curl -sL -o t.mp3 https://everyayah.com/data/Husary_64kbps/001002.mp3
-          ffmpeg -loglevel error -i t.mp3 -ar 16000 -ac 1 t.wav
           python - <<'PY'
-          import sherpa_onnx, soundfile as sf
+          import sherpa_onnx, librosa
           r = sherpa_onnx.OfflineRecognizer.from_whisper(encoder='out/encoder.int8.onnx', decoder='out/decoder.int8.onnx', tokens='out/tokens.txt', language='ar', task='transcribe')
-          a, sr = sf.read('t.wav', dtype='float32')
+          a, sr = librosa.load('t.mp3', sr=16000)
           s = r.create_stream(); s.accept_waveform(sr, a); r.decode_stream(s)
           print('HEARD:', s.result.text)
           assert 'العالمين' in s.result.text.replace('ٱ','ا') or 'الحمد' in s.result.text, 'model does not hear the Quran'
