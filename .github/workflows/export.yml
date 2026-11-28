@@ -55,7 +55,7 @@ jobs:
           import sherpa_onnx, librosa, whisper
           a, sr = librosa.load('t.mp3', sr=16000)
           print('AUDIO', len(a), sr)
-          print('HEARD torch:', whisper.load_model('../../../tiny.pt', device='cpu').transcribe('t.mp3', language='ar')['text'])
+          print('HEARD torch:', whisper.load_model('../../../tiny.pt', device='cpu').transcribe(a, language='ar')['text'])
           for e in ('tiny-encoder.onnx', 'tiny-encoder.int8.onnx'):
               for d in ('tiny-decoder.onnx', 'tiny-decoder.int8.onnx'):
                   r = sherpa_onnx.OfflineRecognizer.from_whisper(encoder=e, decoder=d, tokens='out/tokens.txt', language='ar', task='transcribe')
