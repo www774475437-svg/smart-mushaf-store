@@ -28,9 +28,19 @@ torch.manual_seed(3)
 torch.set_num_threads(4)
 
 QURAN = {'Al-Asr', 'Al-Faatihah', 'Al-Falaq', 'Al-Humazah', 'Al-Ikhlas', 'Al-Kafiroon', 'Al-Kauthar', 'Al-Masad', 'An-Nas', 'An-Nasr', 'Ayat al-Kursi'}
-RECITERS = ['Husary_64kbps', 'Alafasy_64kbps', 'Minshawy_Murattal_128kbps', 'Abu_Bakr_Ash-Shaatree_128kbps', 'Hudhaify_128kbps',
-            'Abdurrahmaan_As-Sudais_192kbps', 'Ghamadi_40kbps', 'MaherAlMuaiqly128kbps', 'Hani_Rifai_192kbps', 'Nasser_Alqatami_128kbps',
-            'Yasser_Ad-Dussary_128kbps', 'Abdullah_Basfar_192kbps']
+RECITERS = [
+    'Husary_64kbps', 'Alafasy_64kbps', 'Minshawy_Murattal_128kbps', 'Abu_Bakr_Ash-Shaatree_128kbps',
+    'Hudhaify_128kbps', 'Abdurrahmaan_As-Sudais_192kbps', 'Ghamadi_40kbps', 'MaherAlMuaiqly128kbps',
+    'Hani_Rifai_192kbps', 'Nasser_Alqatami_128kbps', 'Yasser_Ad-Dussary_128kbps', 'Abdullah_Basfar_192kbps',
+    'Maher_AlMuaiqly_64kbps', 'Alafasy_128kbps', 'Saood_ash-Shuraym_128kbps', 'Fares_Abbad_64kbps',
+    'Abdullaah_3awwaad_Al-Juhaynee_128kbps', 'Khaalid_Abdullaah_al-Qahtaanee_192kbps', 'Abdul_Basit_Murattal_192kbps', 'Abdul_Basit_Mujawwad_128kbps',
+    'Husary_128kbps', 'Husary_128kbps_Mujawwad', 'Ahmed_ibn_Ali_al-Ajamy_128kbps_ketaballah.net', 'Muhammad_Ayyoub_128kbps',
+    'Muhammad_Jibreel_128kbps', 'Ali_Jaber_64kbps', 'Akram_AlAlaqimy_128kbps', 'Muhsin_Al_Qasim_192kbps',
+    'Salaah_AbdulRahmaan_Bukhatir_128kbps', 'Mohammad_al_Tablaway_128kbps', 'Mustafa_Ismail_48kbps', 'Ibrahim_Akhdar_32kbps',
+    'Ayman_Sowaid_64kbps', 'Yaser_Salamah_128kbps', 'Abdullah_Matroud_128kbps', 'Mahmoud_Ali_Al_Banna_32kbps',
+    'aziz_alili_128kbps', 'Sahl_Yassin_128kbps', 'Salah_Al_Budair_128kbps', 'Nabil_Rifa3i_48kbps',
+    'khalefa_al_tunaiji_64kbps', 'Ali_Hajjaj_AlSuesy_128kbps', 'Karim_Mansoori_40kbps',
+]
 KEPT_ASIDE = {2, 3, 17, 18, 37, 78}  # the pages the app is measured on come from these surahs
 
 
@@ -128,7 +138,11 @@ def reciters(pairs, n):
         try:
             w = fetch(RECITERS[k % len(RECITERS)], s, a)
         except Exception:
-            continue
+            # a reciter whose folder is not there: one of the first, known ones reads the ayah instead
+            try:
+                w = fetch(RECITERS[k % 12], s, a)
+            except Exception:
+                continue
         if w is not None:
             out.append({'w': w, 'ref': quran.hafs_label(hafs, s, a)})
     return out
