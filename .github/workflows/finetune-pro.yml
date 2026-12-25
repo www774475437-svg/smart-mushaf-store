@@ -46,7 +46,7 @@ jobs:
         run: |
           curl -sL -o t.mp3 https://everyayah.com/data/Husary_64kbps/003008.mp3
           F=tuned.pt; test -f $F || F=last.pt; test -f $F || exit 0
-          PYTHONPATH=m/code python tool/export_pro.py $F
           gh release view $TAG -R ${{ github.repository }} >/dev/null 2>&1 || gh release create $TAG -R ${{ github.repository }} --title "الفوري برو (تجربة ${{ matrix.name }})" --notes "Abdou/quran-asr-tiny (MIT) taught the vowels on RetaSy/quranic_audio_dataset (CC-BY-4.0) and everyayah.com reciters. An experiment: not in the app unless it measures better."
           for f in tuned.pt last.pt; do test -f $f && gh release upload $TAG -R ${{ github.repository }} $f --clobber; done
+          PYTHONPATH=m/code python tool/export_pro.py $F
           gh release upload $TAG -R ${{ github.repository }} model.int8.onnx tokens.txt --clobber
