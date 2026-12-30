@@ -1,0 +1,2 @@
+A small Quran recitation recogniser that writes each letter with its vowel (Zipformer CTC, 8-bit, 16 kHz).
+Taught further from Abdou/quran-asr-tiny (MIT, see LICENSE).
